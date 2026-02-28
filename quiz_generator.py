@@ -1,1 +1,83 @@
-import os\nimport json\nimport openai\n\n# Set up your OpenAI API key from environment variable\nopenai.api_key = os.getenv('OPENAI_API_KEY')\n\ndef generate_quiz(notes, num_questions, difficulty, question_type):\n    try:\n        # Use OpenAI API to generate quiz questions based on notes\n        prompt = f"Generate {num_questions} {difficulty} {question_type} questions based on the following notes:\n{notes}\n"\n        response = openai.ChatCompletion.create(\n            model='gpt-4o-mini',\n            messages=[{"role": "user", "content": prompt}],\n            temperature=0.7\n        )\n        quiz_data = response['choices'][0]['message']['content']\n        return json.loads(quiz_data)\n    except (json.JSONDecodeError, KeyError) as e:\n        print(f'Error parsing response: {e}')\n        return None\n    except Exception as e:\n        print(f'An error occurred: {e}')\n        return None\n\ndef format_quiz(quiz):\n    formatted_quiz = []\n    for question in quiz:\n        formatted_question = f"Q: {question['question']}\nA: {question['answer']}\nExplanation: {question['explanation']}\nOptions: {', '.join(question['options'])}\n"\n        formatted_quiz.append(formatted_question)\n    return '\n'.join(formatted_quiz)\n\ndef main():\n    raw_notes = input('Enter raw notes: ')\n    num_questions = int(input('Enter number of questions: '))\n    difficulty = input('Select difficulty (Easy, Medium, Hard): ')\n    question_type = input('Select question type (multiple_choice, true_false, short_answer, fill_blank): ')\n\n    quiz = generate_quiz(raw_notes, num_questions, difficulty, question_type)\n    if quiz:\n        print(format_quiz(quiz))\n    else:\n        print('Failed to generate quiz.')\n\nif __name__ == '__main__':\n    main()\n
+import os
+import json
+import openai
+
+# Ensure you set your OPENAI_API_KEY environment variable.
+OPENAI_API_KEY = os.getenv('OPENAI_API_KEY')
+
+# Function to generate quiz using OpenAI GPT-4o-mini API
+def generate_quiz(notes, num_questions, difficulty, question_type):
+    """
+    Generates a quiz based on provided parameters using OpenAI GPT-4o-mini API.
+    
+    Args:
+        notes (str): Notes or context for the quiz.
+        num_questions (int): Number of questions to generate (1-20).
+        difficulty (str): Difficulty level (Easy/Medium/Hard).
+        question_type (str): Type of questions (multiple_choice, true_false, short_answer, fill_blank).
+    
+    Returns:
+        dict: Generated quiz questions and answers.
+    """
+    openai.api_key = OPENAI_API_KEY
+    try:
+        response = openai.ChatCompletion.create(
+            model='gpt-4o-mini',
+            messages=[{'role': 'user', 'content': f'Generate a {difficulty} {num_questions} {question_type} quiz based on: {notes}'}],
+            temperature=0.7
+        )
+        return response['choices'][0]['message']['content']
+    except openai.error.OpenAIError as e:
+        print(f'Error generating quiz: {e}')
+        return None
+
+# Function to format the quiz for console display
+def format_quiz(quiz):
+    """
+    Formats the generated quiz for console display.
+    
+    Args:
+        quiz (dict): Quiz data.
+    
+    Returns:
+        str: Formatted quiz string.
+    """
+    formatted = ''
+    for idx, question in enumerate(quiz, 1):
+        formatted += f'Q{idx}: {question}\n'
+    return formatted
+
+# Function to save quiz to a JSON file
+def save_quiz_json(quiz, filename='quiz.json'):
+    """
+    Saves the generated quiz to a JSON file.
+    
+    Args:
+        quiz (dict): Quiz data to save.
+        filename (str): The name of the JSON file.
+    """
+    try:
+        with open(filename, 'w') as json_file:
+            json.dump(quiz, json_file, ensure_ascii=False, indent=4)
+    except Exception as e:
+        print(f'Error saving quiz to JSON: {e}')
+
+# Main entry point for the application
+if __name__ == '__main__':
+    try:
+        notes = input('Enter your notes: ')
+        num_questions = int(input('Enter number of questions (1-20): '))
+        if num_questions < 1 or num_questions > 20:
+            print('Number of questions must be between 1 and 20.')
+            exit(1)
+        difficulty = input('Enter difficulty level (Easy/Medium/Hard): ').capitalize()
+        if difficulty not in ['Easy', 'Medium', 'Hard']:
+            print('Invalid difficulty level.')
+            exit(1)
+        question_type = input('Enter question type (multiple_choice, true_false, short_answer, fill_blank): ')
+        quiz = generate_quiz(notes, num_questions, difficulty, question_type)
+        if quiz:
+            print(format_quiz(quiz))
+            save_quiz_json(quiz)
+    except Exception as e:
+        print(f'An error occurred: {e}')
